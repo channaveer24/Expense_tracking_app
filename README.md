@@ -18,6 +18,8 @@ Every push to GitHub builds an APK through GitHub Actions (`.github/workflows/bu
 3. Allow **"Install unknown apps"** for your browser or Files app when Android asks.
 4. Open **Expense Tracker**. On the first mic tap, allow **Microphone**.
 
+Builds are signed with the key in the repo secret `ANDROID_SIGNING_KEY` (GitHub → Settings → Secrets and variables → Actions), so a new build installs over the old one and keeps your data. Without the secret each build gets a throwaway key and Android refuses the update. Keep a private copy of the key: GitHub never shows it again, and it must never be committed.
+
 ## Run from source (USB debugging)
 
 Requirements: Flutter 3.47+ and Android Studio (for the Android SDK).
