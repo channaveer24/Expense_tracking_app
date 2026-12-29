@@ -57,8 +57,15 @@ class _QuickVoiceScreenState extends State<QuickVoiceScreen> {
     super.dispose();
   }
 
-  void _onFinal(String text) {
-    final parsed = ExpenseParser().parse(text);
+  Future<void> _onFinal(String text) async {
+    Map<String, (String, String)> learned = const {};
+    try {
+      learned = await AppDatabase.instance.learned();
+    } catch (_) {
+      // Still log the expense, just without the user's own corrections.
+    }
+    if (!mounted) return;
+    final parsed = ExpenseParser(learned: learned).parse(text);
     _heard = text;
     if (parsed.isEmpty) {
       HapticFeedback.heavyImpact();

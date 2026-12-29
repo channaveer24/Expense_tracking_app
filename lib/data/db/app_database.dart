@@ -36,7 +36,7 @@ class AppDatabase {
     final path = p.join(await getDatabasesPath(), 'expenses.db');
     return openDatabase(
       path,
-      version: 1,
+      version: 2,
       singleInstance: false,
       onConfigure: (db) async {
         // Wait instead of failing if the other engine is mid-write.
@@ -55,8 +55,24 @@ class AppDatabase {
           )
         ''');
         await db.execute('CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date)');
+        await _createV2(db);
+      },
+      onUpgrade: (db, from, _) async {
+        if (from < 2) await _createV2(db);
       },
     );
+  }
+
+  /// v2: categories learned from the user's corrections, and settings.
+  static Future<void> _createV2(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS learned_categories (
+        phrase TEXT PRIMARY KEY,
+        category TEXT NOT NULL,
+        type TEXT NOT NULL
+      )
+    ''');
+    await db.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   }
 
   /// Runs [op], and if the connection turned out to be closed, reopens it
@@ -91,6 +107,35 @@ class AppDatabase {
   Future<void> delete(int id) => _run((d) => d.delete('expenses', where: 'id = ?', whereArgs: [id]));
 
   Future<void> deleteAll() => _run((d) => d.delete('expenses'));
+
+  /// Updates many rows, all or nothing.
+  Future<void> updateAll(List<Expense> list) => _run((d) => d.transaction((txn) async {
+        for (final e in list) {
+          await txn.update('expenses', e.toMap(), where: 'id = ?', whereArgs: [e.id]);
+        }
+      }));
+
+  /// phrase -> (category, type), as taught by the user.
+  Future<Map<String, (String, String)>> learned() => _run((d) async {
+        final rows = await d.query('learned_categories', orderBy: 'phrase');
+        return {for (final r in rows) r['phrase'] as String: (r['category'] as String, r['type'] as String)};
+      });
+
+  Future<void> learn(String phrase, String category, String type) => _run((d) => d.insert(
+      'learned_categories', {'phrase': phrase, 'category': category, 'type': type},
+      conflictAlgorithm: ConflictAlgorithm.replace));
+
+  Future<void> forget(String phrase) =>
+      _run((d) => d.delete('learned_categories', where: 'phrase = ?', whereArgs: [phrase]));
+
+  Future<String?> setting(String key) => _run((d) async {
+        final rows = await d.query('settings', where: 'key = ?', whereArgs: [key]);
+        return rows.isEmpty ? null : rows.first['value'] as String;
+      });
+
+  Future<void> setSetting(String key, String? value) => _run((d) => value == null
+      ? d.delete('settings', where: 'key = ?', whereArgs: [key])
+      : d.insert('settings', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace));
 
   Future<void> close() async {
     final d = _db;

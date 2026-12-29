@@ -9,6 +9,7 @@ import '../../core/widgets/common.dart';
 import '../../data/repositories/expense_providers.dart';
 import '../expenses/expense_form_sheet.dart';
 import '../voice/voice_capture_sheet.dart';
+import 'widgets/budget.dart';
 import 'widgets/charts.dart';
 
 class DashboardScreen extends ConsumerWidget {
@@ -45,6 +46,9 @@ class DashboardScreen extends ConsumerWidget {
                   ]),
                 ),
                 _HeroCard(stats: s),
+                const SizedBox(height: 12),
+                BudgetCard(spent: s.month),
+                const InsightsCard(),
                 const SizedBox(height: 12),
                 Row(children: [
                   Expanded(child: _StatTile(label: 'This Week', value: inrCompact(s.week), icon: Icons.date_range_rounded, color: AppColors.mint)),
