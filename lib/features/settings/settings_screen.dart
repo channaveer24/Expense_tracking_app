@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../data/models/expense.dart';
 import '../../data/repositories/expense_providers.dart';
+import '../../data/repositories/learned_providers.dart';
 import '../export/excel_service.dart';
 
 const _native = MethodChannel('expense_tracker/native');
@@ -104,6 +106,78 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       );
 
+  /// Re-files old "Misc" rows with today's rules, after showing the changes.
+  Future<void> _tidyMisc() async {
+    await ref.read(learnedProvider.future);
+    if (!mounted) return;
+    final parser = ref.read(parserProvider);
+    final changes = <Expense>[
+      for (final e in ref.read(expensesProvider).value ?? const <Expense>[])
+        if (e.category == 'Misc')
+          if (parser.classify(e.description) case (final c, final t) when c != 'Misc') e.copyWith(category: c, type: t),
+    ];
+    if (changes.isEmpty) return _toast('Nothing to move. Your Misc expenses look right.');
+    final n = changes.length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Move $n expense${n == 1 ? '' : 's'} out of Misc?'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView(shrinkWrap: true, children: [
+            for (final e in changes)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(e.description),
+                subtitle: Text('${dayLabel(e.date)} · ${inr(e.amount)}'),
+                trailing: Text('${e.category}\n${e.type}', textAlign: TextAlign.end),
+              ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Move')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref.read(expensesProvider.notifier).saveAll(changes);
+      if (mounted) _toast('Moved $n expense${n == 1 ? '' : 's'}.');
+    } catch (e) {
+      if (mounted) _toast('Could not update: $e');
+    }
+  }
+
+  void _showLearned() => showDialog(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Your corrections'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: Consumer(builder: (context, ref, _) {
+              final learned = ref.watch(learnedProvider).value ?? const {};
+              if (learned.isEmpty) return const Text('Nothing here. Change the category of an expense and the app remembers it.');
+              return ListView(shrinkWrap: true, children: [
+                for (final e in learned.entries)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(e.key),
+                    subtitle: Text('${e.value.$1} · ${e.value.$2}'),
+                    trailing: IconButton(
+                      tooltip: 'Forget',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () => ref.read(learnedProvider.notifier).forget(e.key),
+                    ),
+                  ),
+              ]);
+            }),
+          ),
+          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Done'))],
+        ),
+      );
+
   Future<void> _clear() async {
     final ok = await showDialog<bool>(
       context: context,
@@ -176,6 +250,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   await _native.invokeMethod('openVoiceSettings');
                 } catch (_) {}
               },
+            ),
+          ]),
+          _Group(title: 'Categories', children: [
+            _Item(
+              icon: Icons.auto_fix_high_rounded,
+              color: AppColors.mint,
+              title: 'Tidy up old Misc expenses',
+              subtitle: 'Move food, groceries and more to the right category',
+              onTap: count == 0 ? null : _tidyMisc,
+            ),
+            _Item(
+              icon: Icons.school_rounded,
+              color: AppColors.primary,
+              title: 'Your corrections',
+              subtitle: '${ref.watch(learnedProvider).value?.length ?? 0} remembered',
+              onTap: _showLearned,
             ),
           ]),
           _Group(title: 'Data', children: [

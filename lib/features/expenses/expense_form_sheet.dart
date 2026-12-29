@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../core/constants/categories.dart';
 import '../../data/models/expense.dart';
 import '../../data/repositories/expense_providers.dart';
+import '../../data/repositories/learned_providers.dart';
 
 /// Add / edit one expense. Returns the edited [Expense] when [persist] is
 /// false (used to tweak voice results before saving).
@@ -40,6 +41,7 @@ class _ExpenseFormSheetState extends ConsumerState<ExpenseFormSheet> {
   late String _payment = widget.initial?.paymentMethod ?? 'UPI';
   late String _type = widget.initial?.type ?? 'Want';
   bool _typeTouched = false;
+  bool _categoryTouched = false;
 
   bool get _isEdit => widget.initial?.id != null;
 
@@ -48,6 +50,39 @@ class _ExpenseFormSheetState extends ConsumerState<ExpenseFormSheet> {
     _amount.dispose();
     _desc.dispose();
     super.dispose();
+  }
+
+  /// New expense: pick category and Need/Want while the user types, until
+  /// they choose one themselves.
+  void _suggest(String text) {
+    if (widget.initial != null || _categoryTouched) return;
+    final label = ref.read(parserProvider).classify(text);
+    if (label == null) return;
+    setState(() {
+      _category = label.$1;
+      if (!_typeTouched) _type = label.$2;
+    });
+  }
+
+  /// Remembers the choice when the user overrules the app, so the same
+  /// expense is filed correctly next time.
+  Future<void> _learnFrom(Expense e) async {
+    final described = _desc.text.trim().isNotEmpty;
+    final before = widget.initial;
+    final chosen = before == null
+        ? _categoryTouched || _typeTouched
+        : e.category != before.category || e.type != before.type;
+    if (!described || !chosen) return;
+    final guess = ref.read(parserProvider).classify(e.description);
+    if (guess == (e.category, e.type)) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await ref.read(learnedProvider.notifier).learn(e.description, e.category, e.type);
+    } catch (_) {
+      return; // the expense itself is saved; learning is a bonus
+    }
+    messenger?.showSnackBar(
+        SnackBar(content: Text('Got it. "${e.description}" is ${e.category} · ${e.type} from now on.')));
   }
 
   Future<void> _submit() async {
@@ -64,6 +99,7 @@ class _ExpenseFormSheetState extends ConsumerState<ExpenseFormSheet> {
     if (widget.persist) {
       final n = ref.read(expensesProvider.notifier);
       _isEdit ? await n.save(e) : await n.add(e);
+      if (mounted) await _learnFrom(e);
       HapticFeedback.lightImpact();
     }
     if (mounted) Navigator.pop(context, e);
@@ -129,6 +165,7 @@ class _ExpenseFormSheetState extends ConsumerState<ExpenseFormSheet> {
             const SizedBox(height: 12),
             TextFormField(
               controller: _desc,
+              onChanged: _suggest,
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(labelText: 'Description', hintText: 'e.g. Tea, Petrol, Metro ticket'),
             ),
@@ -161,6 +198,7 @@ class _ExpenseFormSheetState extends ConsumerState<ExpenseFormSheet> {
                   selectedColor: styleFor(c).color.withValues(alpha: 0.22),
                   onSelected: (_) => setState(() {
                     _category = c;
+                    _categoryTouched = true;
                     if (!_typeTouched) _type = kCategoryDefaultType[c] ?? _type;
                   }),
                 ),

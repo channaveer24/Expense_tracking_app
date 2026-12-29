@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/constants/categories.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
 import '../../data/models/expense.dart';
 import '../../data/repositories/expense_providers.dart';
+import '../../data/repositories/learned_providers.dart';
 import '../expenses/expense_form_sheet.dart';
-import 'parser/expense_parser.dart';
 import 'speech_controller.dart';
 
 Future<void> showVoiceCapture(BuildContext context, {bool typing = false}) => showModalBottomSheet(
@@ -31,7 +32,6 @@ class VoiceCaptureSheet extends ConsumerStatefulWidget {
 
 class _VoiceCaptureSheetState extends ConsumerState<VoiceCaptureSheet> {
   final _speech = SpeechController();
-  final _parser = ExpenseParser();
   final _text = TextEditingController();
   late bool _typing = widget.startTyping;
 
@@ -56,7 +56,9 @@ class _VoiceCaptureSheetState extends ConsumerState<VoiceCaptureSheet> {
   }
 
   Future<void> _handleText(String text) async {
-    final parsed = _parser.parse(text);
+    await ref.read(learnedProvider.future);
+    if (!mounted) return;
+    final parsed = ref.read(parserProvider).parse(text);
     setState(() {
       _heard = text;
       _saveError = null;
@@ -232,6 +234,8 @@ class _VoiceCaptureSheetState extends ConsumerState<VoiceCaptureSheet> {
   Widget _savedView(TextTheme t, ColorScheme cs) {
     final list = _saved!;
     final total = list.fold<double>(0, (s, e) => s + e.amount);
+    final parser = ref.watch(parserProvider);
+    final unsure = [for (final e in list) if (parser.classify(e.description) == null && e.category == 'Misc') e.description];
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
@@ -274,8 +278,12 @@ class _VoiceCaptureSheetState extends ConsumerState<VoiceCaptureSheet> {
           if (list.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Text('Wrong? Tap a row to fix it.',
-                  style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+              child: Text(
+                  unsure.isEmpty
+                      ? 'Wrong? Tap a row to fix it. The app remembers your choice.'
+                      : 'Not sure where "${unsure.first}" belongs. Tap it to pick a category and the app will remember.',
+                  textAlign: TextAlign.center,
+                  style: t.bodySmall?.copyWith(color: unsure.isEmpty ? cs.onSurfaceVariant : kWantColor)),
             ),
           Row(children: [
             Expanded(

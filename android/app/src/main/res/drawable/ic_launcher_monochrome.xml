@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- One-colour version for themed icons: the rupee sign is cut out -->
+    <group android:scaleX="0.8" android:scaleY="0.8" android:translateX="8.8" android:translateY="10.0">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M36,38L64,28.6a5,5 0,0 1,6.4 3.3L72.3,38z"/>
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M34,42h40a7,7 0,0 1,7 7v26a7,7 0,0 1,-7 7h-40a7,7 0,0 1,-7 -7v-26a7,7 0,0 1,7 -7zM49.24,55.25C48.48,53.66,46.87,52.55,44.98,52.55L38.9,52.55V49.85h16.2v2.7l-4.4,0c0.65,0.78,1.13,1.7,1.42,2.7L55.1,55.25v2.7l-2.73,0c-0.34,3.78,-3.52,6.75,-7.4,6.75H43.99l9.09,9.45h-3.74L40.25,64.7v-2.7h4.73c2.38,0,4.35,-1.76,4.67,-4.05L38.9,57.95V55.25L49.24,55.25zM69,54h12v16h-12a8,8 0,0 1,0 -16z"/>
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M69,56h14a3,3 0,0 1,3 3v6a3,3 0,0 1,-3 3h-14a6,6 0,0 1,0 -12zM69,59.5a2.5,2.5 0,1 1,0 5a2.5,2.5 0,1 1,0 -5z"/>
+    </group>
+</vector>

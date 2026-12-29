@@ -36,8 +36,24 @@ jobs:
       - name: Unit tests (voice parser)
         run: flutter test
 
+      # The secret is "<password>:<base64 of the keystore>". The same key every
+      # time is what lets Android install a new build over the old one.
+      - name: Set up signing key
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::warning::ANDROID_SIGNING_KEY is not set. This APK gets a throwaway key and cannot update an installed app."
+            exit 0
+          fi
+          password="${SIGNING_KEY%%:*}"
+          echo "::add-mask::$password"
+          printf '%s' "${SIGNING_KEY#*:}" | tr -d '[:space:]' | base64 -d > android/release.jks
+          keytool -list -keystore android/release.jks -storepass "$password" -alias release > /dev/null
+          printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=release\n' "$password" > android/key.properties
+
       - name: Build release APK
-        run: flutter build apk --release
+        run: flutter build apk --release --build-number=${{ github.run_number }}
 
       - name: Rename APK
         run: cp build/app/outputs/flutter-apk/app-release.apk ExpenseTracker-build${{ github.run_number }}.apk

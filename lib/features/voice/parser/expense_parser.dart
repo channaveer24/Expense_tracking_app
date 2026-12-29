@@ -2,93 +2,35 @@
 // expenses. Pure Dart (no Flutter imports) so it is fully unit-testable.
 //
 // Pipeline:
-//   1. normalise   – lower-case, "₹40"/"40rs"/"forty rupees" -> "40 rs"
-//   2. clauses     – split on conjunctions (and / also / then / , ...)
-//   3. segments    – stitch clauses so every segment owns exactly one amount
+//   1. spelling    – "vegitables" -> "vegetables" (spelling.dart)
+//   2. normalise   – lower-case, "₹40"/"40rs"/"forty rupees" -> "40 rs"
+//   3. clauses     – split on conjunctions (and / also / then / , ...)
+//   4. segments    – stitch clauses so every segment owns exactly one amount
 //                    ("i also spent on the petrol" + "there i spent 210 rs")
-//   4. classify    – description, category, Need/Want, payment method, date
+//   5. classify    – description, category, Need/Want (classifier.dart),
+//                    payment method, date
 
-import '../../../core/constants/categories.dart';
 import '../../../data/models/expense.dart';
+import 'classifier.dart';
+import 'expense_lexicon.dart';
+import 'spelling.dart';
 
 class ExpenseParser {
-  ExpenseParser({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+  /// [learned] are the user's own corrections (description -> label); they
+  /// win over the built-in word list.
+  ExpenseParser({DateTime Function()? clock, Map<String, Label> learned = const {}})
+      : _clock = clock ?? DateTime.now,
+        _classifier = ExpenseClassifier(learned: learned),
+        _spelling = SpellingCorrector(
+            extraKnown: learned.keys.expand((k) => k.toLowerCase().split(RegExp('[^a-z]+'))));
 
   final DateTime Function() _clock;
+  final ExpenseClassifier _classifier;
+  final SpellingCorrector _spelling;
 
-  // ---------------------------------------------------------------- keywords
-
-  /// keyword -> category. Multi-word keys are matched first (longest wins),
-  /// so "table lamp" beats "table" and "movie ticket" beats "ticket".
-  static const Map<String, String> categoryKeywords = {
-    // Transportation
-    'metro': 'Transportation', 'cab': 'Transportation', 'cabs': 'Transportation',
-    'auto': 'Transportation', 'autos': 'Transportation', 'uber': 'Transportation',
-    'ola': 'Transportation', 'rapido': 'Transportation', 'bus': 'Transportation',
-    'train': 'Transportation', 'taxi': 'Transportation', 'flight': 'Transportation',
-    'parking': 'Transportation', 'toll': 'Transportation', 'fare': 'Transportation',
-    'travel': 'Transportation', 'rickshaw': 'Transportation', 'ticket': 'Transportation',
-    'tickets': 'Transportation', 'metro card': 'Transportation', 'bus pass': 'Transportation',
-    // Bike
-    'petrol': 'Bike', 'fuel': 'Bike', 'diesel': 'Bike', 'bike': 'Bike',
-    'bike service': 'Bike', 'servicing': 'Bike', 'puncture': 'Bike', 'helmet': 'Bike',
-    'tyre': 'Bike', 'tire': 'Bike', 'engine oil': 'Bike', 'scooty': 'Bike',
-    // Housing
-    'rent': 'Housing', 'house rent': 'Housing', 'home rent': 'Housing',
-    'curd': 'Housing', 'milk': 'Housing', 'vegetables': 'Housing', 'vegetable': 'Housing',
-    'veggies': 'Housing', 'tharkari': 'Housing', 'masala': 'Housing', 'grocery': 'Housing',
-    'groceries': 'Housing', 'chapati': 'Housing', 'rice': 'Housing', 'dal': 'Housing',
-    'atta': 'Housing', 'eggs': 'Housing', 'egg': 'Housing', 'bread': 'Housing',
-    'fruits': 'Housing', 'fruit': 'Housing', 'water': 'Housing', 'water can': 'Housing',
-    'cylinder': 'Housing', 'gas cylinder': 'Housing', 'maintenance': 'Housing',
-    'big basket': 'Housing', 'bigbasket': 'Housing', 'blinkit': 'Housing', 'zepto': 'Housing',
-    'onion': 'Housing', 'onions': 'Housing', 'tomato': 'Housing', 'tomatoes': 'Housing',
-    'oil': 'Housing', 'ghee': 'Housing', 'sugar': 'Housing', 'salt': 'Housing',
-    'paneer': 'Housing', 'butter': 'Housing', 'flour': 'Housing',
-    // Medical
-    'medicine': 'Medical', 'medicines': 'Medical', 'tablet': 'Medical', 'tablets': 'Medical',
-    'doctor': 'Medical', 'hospital': 'Medical', 'pharmacy': 'Medical', 'clinic': 'Medical',
-    'checkup': 'Medical', 'check up': 'Medical', 'lab test': 'Medical', 'medical': 'Medical',
-    'injection': 'Medical', 'chemist': 'Medical', 'dentist': 'Medical',
-    // Entertainment
-    'movie': 'Entertainment', 'movies': 'Entertainment', 'movie ticket': 'Entertainment',
-    'cinema': 'Entertainment', 'netflix': 'Entertainment', 'prime': 'Entertainment',
-    'hotstar': 'Entertainment', 'ott': 'Entertainment', 'otts': 'Entertainment',
-    'spotify': 'Entertainment', 'game': 'Entertainment', 'games': 'Entertainment',
-    'concert': 'Entertainment', 'party': 'Entertainment', 'outing': 'Entertainment',
-    'trip': 'Entertainment', 'youtube premium': 'Entertainment',
-    // Utilities
-    'electricity': 'Utilities', 'current bill': 'Utilities', 'power bill': 'Utilities',
-    'wifi': 'Utilities', 'wi-fi': 'Utilities', 'internet': 'Utilities',
-    'broadband': 'Utilities', 'recharge': 'Utilities', 'mobile recharge': 'Utilities',
-    'phone bill': 'Utilities', 'bill': 'Utilities', 'table': 'Utilities',
-    'chair': 'Utilities', 'furniture': 'Utilities', 'bucket': 'Utilities',
-    'dth': 'Utilities', 'gas bill': 'Utilities', 'bulb': 'Utilities', 'fan': 'Utilities',
-    // Personal
-    'toothbrush': 'Personal', 'tooth brush': 'Personal', 'toothpaste': 'Personal',
-    'soap': 'Personal', 'shampoo': 'Personal', 'haircut': 'Personal', 'hair cut': 'Personal',
-    'salon': 'Personal', 'clothes': 'Personal', 'shirt': 'Personal', 'tshirt': 'Personal',
-    't-shirt': 'Personal', 'pant': 'Personal', 'pants': 'Personal', 'jeans': 'Personal',
-    'shoes': 'Personal', 'deodorant': 'Personal', 'razor': 'Personal', 'perfume': 'Personal',
-    'cream': 'Personal', 'gym': 'Personal',
-    // Investment
-    'book': 'Investment', 'books': 'Investment', 'course': 'Investment',
-    'lamp': 'Investment', 'table lamp': 'Investment', 'stocks': 'Investment',
-    'stock': 'Investment', 'sip': 'Investment', 'mutual fund': 'Investment',
-    'mutual funds': 'Investment', 'gold': 'Investment', 'fd': 'Investment',
-    'laptop': 'Investment', 'udemy': 'Investment', 'certification': 'Investment',
-    'notebook': 'Investment', 'headphones': 'Investment', 'keyboard': 'Investment',
-    // Misc
-    'tea': 'Misc', 'chai': 'Misc', 'coffee': 'Misc', 'snacks': 'Misc', 'snack': 'Misc',
-    't&c': 'Misc', 'tnc': 'Misc', 'cigarette': 'Misc', 'cigarettes': 'Misc',
-    'chocolate': 'Misc', 'juice': 'Misc', 'coke': 'Misc', 'cocacola': 'Misc',
-    'coca cola': 'Misc', 'pepsi': 'Misc', 'chips': 'Misc', 'biscuit': 'Misc',
-    'biscuits': 'Misc', 'ice cream': 'Misc', 'chewing gum': 'Misc', 'chewinggum': 'Misc',
-    'food': 'Misc', 'lunch': 'Misc', 'dinner': 'Misc', 'breakfast': 'Misc',
-    'swiggy': 'Misc', 'zomato': 'Misc', 'pizza': 'Misc', 'burger': 'Misc',
-    'restaurant': 'Misc', 'samosa': 'Misc', 'cake': 'Misc', 'cool drink': 'Misc',
-    'soft drink': 'Misc', 'pani puri': 'Misc', 'biryani': 'Misc',
-  };
+  /// Category and Need/Want for a description, or null if it is unknown.
+  Label? classify(String description) =>
+      _classifier.classify(_spelling.correct(description.toLowerCase()));
 
   static const Map<String, String> paymentKeywords = {
     'cash': 'Cash',
@@ -140,7 +82,7 @@ class ExpenseParser {
   // ----------------------------------------------------------------- public
 
   List<Expense> parse(String input) {
-    final text = normalise(input);
+    final text = normalise(_spelling.correct(input.toLowerCase()));
     if (text.trim().isEmpty) return const [];
 
     final now = _clock();
@@ -342,8 +284,9 @@ class ExpenseParser {
   Expense _toExpense(_Seg s, DateTime today, int? globalDate, String? globalPayment) {
     final text = s.text.trim();
     final description = _description(text, s.amount!);
-    final category = _category(text) ?? 'Misc';
-    var type = kCategoryDefaultType[category] ?? 'Want';
+    final label = _classifier.classify(description) ?? _classifier.classify(text) ?? ('Misc', 'Want');
+    final category = label.$1;
+    var type = label.$2;
     if (RegExp(r'\b(it was|its|it is|as) a (need|necessity)\b|\bneeded\b').hasMatch(text)) type = 'Need';
     if (RegExp(r'\b(it was|its|it is|as) a (want|luxury)\b|\bjust wanted\b').hasMatch(text)) type = 'Want';
     final payment = _payment(text) ?? globalPayment ?? 'UPI';
@@ -356,17 +299,6 @@ class ExpenseParser {
       paymentMethod: payment,
       type: type,
     );
-  }
-
-  static List<MapEntry<String, String>>? _sortedCategoryKeys;
-
-  static String? _category(String text) {
-    _sortedCategoryKeys ??= categoryKeywords.entries.toList()
-      ..sort((a, b) => b.key.length.compareTo(a.key.length));
-    for (final e in _sortedCategoryKeys!) {
-      if (_containsWord(text, e.key)) return e.value;
-    }
-    return null;
   }
 
   static String? _payment(String text) {

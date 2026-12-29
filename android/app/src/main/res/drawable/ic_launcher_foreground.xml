@@ -1,11 +1,15 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Mic, centred in the 72dp safe zone -->
-    <group android:translateX="30" android:translateY="28" android:scaleX="2" android:scaleY="2">
-        <path android:fillColor="#FFFFFFFF"
-            android:pathData="M12,14c1.66,0 3,-1.34 3,-3V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11H5c0,3.41 2.72,6.23 6,6.72V21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72h-1.7z"/>
+    <!-- Wallet with a rupee sign, inside the 72dp safe zone -->
+    <group android:scaleX="0.8" android:scaleY="0.8" android:translateX="8.8" android:translateY="10.0">
+        <path android:fillColor="#FFBDB3FF" android:fillType="evenOdd"
+            android:pathData="M34,43L64,31.6a5,5 0,0 1,6.4 3.3L73,43z"/>
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M34,42h40a7,7 0,0 1,7 7v26a7,7 0,0 1,-7 7h-40a7,7 0,0 1,-7 -7v-26a7,7 0,0 1,7 -7z"/>
+        <path android:fillColor="#FF4A3CC9" android:fillType="evenOdd"
+            android:pathData="M49.24,55.25C48.48,53.66,46.87,52.55,44.98,52.55L38.9,52.55V49.85h16.2v2.7l-4.4,0c0.65,0.78,1.13,1.7,1.42,2.7L55.1,55.25v2.7l-2.73,0c-0.34,3.78,-3.52,6.75,-7.4,6.75H43.99l9.09,9.45h-3.74L40.25,64.7v-2.7h4.73c2.38,0,4.35,-1.76,4.67,-4.05L38.9,57.95V55.25L49.24,55.25z"/>
+        <path android:fillColor="#FF2ED3A3" android:fillType="evenOdd"
+            android:pathData="M69,56h14a3,3 0,0 1,3 3v6a3,3 0,0 1,-3 3h-14a6,6 0,0 1,0 -12zM69,59.5a2.5,2.5 0,1 1,0 5a2.5,2.5 0,1 1,0 -5z"/>
     </group>
-    <!-- Mint accent dot -->
-    <path android:fillColor="#FF2ED3A3" android:pathData="M70,38a6,6 0,1 1,0 12a6,6 0,1 1,0 -12z"/>
 </vector>

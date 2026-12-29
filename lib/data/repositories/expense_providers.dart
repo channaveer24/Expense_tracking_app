@@ -43,6 +43,11 @@ class ExpensesNotifier extends AsyncNotifier<List<Expense>> {
     await refresh();
   }
 
+  Future<void> saveAll(List<Expense> list) async {
+    await _db.updateAll(list);
+    await refresh();
+  }
+
   Future<void> remove(int id) async {
     await _db.delete(id);
     await refresh();
